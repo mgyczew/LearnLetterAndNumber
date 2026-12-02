@@ -33,11 +33,11 @@ public sealed class WikimediaImageSource(HttpClient httpClient) : IWordImageSour
             return null;
         }
 
+        WordImage? firstRelevantImage = null;
         foreach (var page in pages.EnumerateObject())
         {
             if (!page.Value.TryGetProperty("title", out var titleElement)
                 || titleElement.ValueKind != JsonValueKind.String
-                || !GetTokens(titleElement.GetString() ?? string.Empty).Contains(wordToken, StringComparer.OrdinalIgnoreCase)
                 || !page.Value.TryGetProperty("imageinfo", out var imageInfo)
                 || imageInfo.ValueKind != JsonValueKind.Array
                 || imageInfo.GetArrayLength() == 0)
@@ -55,11 +55,18 @@ public sealed class WikimediaImageSource(HttpClient httpClient) : IWordImageSour
             var sourceUrl = GetStringProperty(image, "descriptionurl");
             if (imageUrl is not null && sourceUrl is not null)
             {
-                return new WordImage(imageUrl, sourceUrl);
+                var match = new WordImage(imageUrl, sourceUrl);
+                if (GetTokens(titleElement.GetString() ?? string.Empty)
+                    .Contains(wordToken, StringComparer.OrdinalIgnoreCase))
+                {
+                    return match;
+                }
+
+                firstRelevantImage ??= match;
             }
         }
 
-        return null;
+        return firstRelevantImage;
     }
 
     private static string? GetStringProperty(JsonElement element, string propertyName) =>

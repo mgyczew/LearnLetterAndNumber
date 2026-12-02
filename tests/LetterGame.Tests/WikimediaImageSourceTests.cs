@@ -34,21 +34,34 @@ public sealed class WikimediaImageSourceTests
     }
 
     [Fact]
-    public async Task Returns_no_image_when_no_title_matches_the_word()
+    public async Task Uses_relevant_search_result_when_file_title_uses_another_language()
     {
         const string responseJson = """
             {
               "query": {
                 "pages": {
                   "1": {
-                    "title": "File:Animal.jpg",
-                    "imageinfo": [{ "thumburl": "https://example.test/animal.jpg", "descriptionurl": "https://example.test/animal" }]
+                    "title": "File:Apple.jpg",
+                    "imageinfo": [{ "thumburl": "https://example.test/apple.jpg", "descriptionurl": "https://example.test/apple" }]
                   }
                 }
               }
             }
             """;
         using var httpClient = new HttpClient(new StubHttpMessageHandler(responseJson));
+        var imageSource = new WikimediaImageSource(httpClient);
+
+        var image = await imageSource.GetImageAsync("JAB£KO fruit", CancellationToken.None);
+
+        Assert.NotNull(image);
+        Assert.Equal("https://example.test/apple.jpg", image.ImageUrl);
+        Assert.Equal("https://example.test/apple", image.SourceUrl);
+    }
+
+    [Fact]
+    public async Task Returns_no_image_when_search_has_no_results()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler("""{"query":{"pages":{}}}"""));
         var imageSource = new WikimediaImageSource(httpClient);
 
         var image = await imageSource.GetImageAsync("KOT animal", CancellationToken.None);
