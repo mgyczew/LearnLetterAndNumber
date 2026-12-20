@@ -15,6 +15,7 @@ using LetterGame.Application.Models;
 using LetterGame.Application.Services;
 using LetterGame.Domain.Models;
 using LetterGame.Domain.Services;
+using LetterGame.Infrastructure;
 
 namespace LetterGame;
 
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
     };
 
     private readonly WordCatalogService _catalog;
+    private readonly CachedImageDownloader _imageDownloader;
     private readonly IInstructionReader _instructionReader;
     private readonly MathLearningService _mathLearning;
     private readonly WordPuzzleSession _wordPuzzle;
@@ -71,6 +73,7 @@ public partial class MainWindow : Window
     private int _numberQuizScore;
     public MainWindow(
         WordCatalogService catalog,
+        CachedImageDownloader imageDownloader,
         IInstructionReader instructionReader,
         MathLearningService mathLearning,
         WordPuzzleSession wordPuzzle,
@@ -85,6 +88,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _catalog = catalog;
+        _imageDownloader = imageDownloader;
         _instructionReader = instructionReader;
         _mathLearning = mathLearning;
         _wordPuzzle = wordPuzzle;
@@ -205,12 +209,14 @@ public partial class MainWindow : Window
     {
         _snakeTimer.Stop();
         _snakeGameVersion++;
-        if (!_snakeGame.Start(_gameWords))
+        var obstacleCount = (int)SnakeObstacleCountSlider.Value;
+        if (!_snakeGame.Start(_gameWords, SnakeWrapWallsCheckBox.IsChecked == true, obstacleCount))
         {
             SnakeStatusText.Text = "Brak s³ów do gry. Wybierz inn¹ kategoriê i spróbuj ponownie.";
             return;
         }
 
+        SnakeSettingsPanel.IsEnabled = false;
         SnakeScoreText.Text = $"Punkty: {_snakeGame.State.Score}";
         StartSnakeButton.Content = "Zagraj ponownie";
         SnakeStatusText.Text = "Steruj strza³kami. Zbieraj kolejne litery s³owa.";
@@ -245,6 +251,7 @@ public partial class MainWindow : Window
         if (result == SnakeTickResult.GameOver)
         {
             _snakeTimer.Stop();
+            SnakeSettingsPanel.IsEnabled = true;
             SnakeStatusText.Text = "Koniec gry! Naciœnij „Zagraj ponownie”, aby spróbowaæ jeszcze raz.";
             RenderSnakeBoard();
             return;
@@ -305,6 +312,20 @@ public partial class MainWindow : Window
     {
         SnakeBoard.Children.Clear();
         var state = _snakeGame.State;
+        foreach (var obstacle in state.Obstacles)
+        {
+            var block = new Border
+            {
+                Width = SnakeCellSize - 2,
+                Height = SnakeCellSize - 2,
+                CornerRadius = new CornerRadius(5),
+                Background = new SolidColorBrush(Color.FromRgb(92, 102, 122))
+            };
+            SnakeBoard.Children.Add(block);
+            Canvas.SetLeft(block, obstacle.X * SnakeCellSize + 1);
+            Canvas.SetTop(block, obstacle.Y * SnakeCellSize + 1);
+        }
+
         var foodX = state.FoodPosition.X * SnakeCellSize;
         var foodY = state.FoodPosition.Y * SnakeCellSize;
         SnakeBoard.Children.Add(new Ellipse
@@ -352,6 +373,7 @@ public partial class MainWindow : Window
         _snakeGame.Stop();
         _snakeGameVersion++;
         _snakeTimer.Stop();
+        SnakeSettingsPanel.IsEnabled = true;
     }
 
     private void StartPictureMatch_Click(object sender, RoutedEventArgs e)
@@ -649,12 +671,18 @@ public partial class MainWindow : Window
                 return;
             }
 
-            puzzle.Image.Source = new BitmapImage(new Uri(image.ImageUrl, UriKind.Absolute));
+            var bitmap = await LoadCachedBitmapImageAsync(image.ImageUrl);
+            if (generation != _pictureMatchGeneration)
+            {
+                return;
+            }
+
+            puzzle.Image.Source = bitmap;
             puzzle.Image.Visibility = Visibility.Visible;
             puzzle.EmojiText.Visibility = Visibility.Collapsed;
             SetImageCredit(puzzle.ImageCreditText, image.SourceUrl);
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException or UriFormatException or InvalidOperationException)
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException or FormatException or IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
             if (generation == _pictureMatchGeneration)
             {
@@ -773,12 +801,18 @@ public partial class MainWindow : Window
                 return;
             }
 
-            WordChainImage.Source = new BitmapImage(new Uri(image.ImageUrl, UriKind.Absolute));
+            var bitmap = await LoadCachedBitmapImageAsync(image.ImageUrl);
+            if (imageVersion != _wordChainImageVersion || WordChainPanel.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            WordChainImage.Source = bitmap;
             WordChainImage.Visibility = Visibility.Visible;
             WordChainEmojiText.Visibility = Visibility.Collapsed;
             SetImageCredit(WordChainImageCreditText, image.SourceUrl);
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException or UriFormatException or InvalidOperationException)
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException or FormatException or IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
             if (imageVersion == _wordChainImageVersion)
             {
@@ -1480,22 +1514,14 @@ public partial class MainWindow : Window
     private async Task LoadImageAsync(WordEntry word, int displayVersion, CancellationToken cancellationToken)
     {
         var imageCacheKey = GetImageCacheKey(word);
-        if (_imageCache.TryGetValue(imageCacheKey, out var cachedImage))
-        {
-            if (cachedImage is not null && displayVersion == _displayVersion)
-            {
-                PictureImage.Source = new BitmapImage(new Uri(cachedImage.ImageUrl, UriKind.Absolute));
-                PictureImage.Visibility = Visibility.Visible;
-                PictureText.Visibility = Visibility.Collapsed;
-                SetImageCredit(cachedImage.SourceUrl);
-            }
-
-            return;
-        }
-
         try
         {
-            var image = await _catalog.GetImageAsync(word, cancellationToken);
+            if (!_imageCache.TryGetValue(imageCacheKey, out var image))
+            {
+                image = await _catalog.GetImageAsync(word, cancellationToken);
+                _imageCache[imageCacheKey] = image;
+            }
+
             if (cancellationToken.IsCancellationRequested || displayVersion != _displayVersion)
             {
                 return;
@@ -1507,8 +1533,13 @@ public partial class MainWindow : Window
                 return;
             }
 
-            _imageCache[imageCacheKey] = image;
-            PictureImage.Source = new BitmapImage(new Uri(image.ImageUrl, UriKind.Absolute));
+            var bitmap = await LoadCachedBitmapImageAsync(image.ImageUrl, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || displayVersion != _displayVersion)
+            {
+                return;
+            }
+
+            PictureImage.Source = bitmap;
             PictureImage.Visibility = Visibility.Visible;
             PictureText.Visibility = Visibility.Collapsed;
             SetImageCredit(image.SourceUrl);
@@ -1516,9 +1547,35 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException or UriFormatException)
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException or FormatException or IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
-            _imageCache[imageCacheKey] = null;
+            if (displayVersion == _displayVersion)
+            {
+                PictureImage.Source = null;
+                PictureImage.Visibility = Visibility.Collapsed;
+                PictureText.Visibility = Visibility.Visible;
+                ImageCreditText.Inlines.Clear();
+            }
+        }
+    }
+
+    private async Task<BitmapImage> LoadCachedBitmapImageAsync(string imageUrl, CancellationToken cancellationToken = default)
+    {
+        var imagePath = await _imageDownloader.DownloadAsync(imageUrl, cancellationToken);
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
+        bitmap.EndInit();
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private void SnakeObstacleCountSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (SnakeObstacleCountText is not null)
+        {
+            SnakeObstacleCountText.Text = ((int)e.NewValue).ToString();
         }
     }
 

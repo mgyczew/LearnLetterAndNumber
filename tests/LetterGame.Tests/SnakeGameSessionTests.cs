@@ -29,4 +29,69 @@ public sealed class SnakeGameSessionTests
         Assert.False(game.Start([new WordEntry("OK", "S³owo", "??")]));
         Assert.False(game.State.IsRunning);
     }
+
+    [Fact]
+    public void Wraps_around_the_board_when_wall_traversal_is_enabled()
+    {
+        var game = new SnakeGameSession(new Random(3));
+        Assert.True(game.Start([new WordEntry("KOT", "Zwierzê", "??")], wrapAtWalls: true));
+
+        for (var move = 0; move < 15; move++)
+        {
+            Assert.NotEqual(SnakeTickResult.GameOver, game.Tick());
+        }
+
+        Assert.Equal((0, 9), game.State.Body[0]);
+        Assert.True(game.State.WrapAtWalls);
+    }
+
+    [Fact]
+    public void Ends_the_game_when_wall_traversal_is_disabled()
+    {
+        var game = new SnakeGameSession(new Random(6));
+        Assert.True(game.Start([new WordEntry("KOT", "Zwierzê", "??")]));
+
+        for (var move = 0; move < 14; move++)
+        {
+            Assert.NotEqual(SnakeTickResult.GameOver, game.Tick());
+        }
+
+        Assert.Equal(SnakeTickResult.GameOver, game.Tick());
+        Assert.False(game.State.WrapAtWalls);
+    }
+
+    [Fact]
+    public void Ends_the_game_when_the_snake_hits_an_obstacle()
+    {
+        var seed = Enumerable.Range(0, 10000).First(candidate =>
+        {
+            var random = new Random(candidate);
+            return (random.Next(SnakeGameSession.Columns), random.Next(SnakeGameSession.Rows)) == (16, 9);
+        });
+        var game = new SnakeGameSession(new Random(seed));
+        Assert.True(game.Start([new WordEntry("KOT", "Zwierzê", "??")], obstacleCount: 1));
+
+        Assert.Equal((16, 9), game.State.Obstacles.Single());
+        Assert.Equal(SnakeTickResult.GameOver, game.Tick());
+    }
+
+    [Fact]
+    public void Places_requested_obstacles_without_overlapping_the_snake_or_food()
+    {
+        var game = new SnakeGameSession(new Random(4));
+        Assert.True(game.Start([new WordEntry("KOT", "Zwierzê", "??")], obstacleCount: 12));
+
+        Assert.Equal(12, game.State.Obstacles.Count);
+        Assert.Empty(game.State.Obstacles.Intersect(game.State.Body));
+        Assert.DoesNotContain(game.State.FoodPosition, game.State.Obstacles);
+    }
+
+    [Fact]
+    public void Rejects_obstacle_counts_outside_the_supported_range()
+    {
+        var game = new SnakeGameSession(new Random(5));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => game.Start([], obstacleCount: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => game.Start([], obstacleCount: SnakeGameSession.MaximumObstacleCount + 1));
+    }
 }

@@ -10,7 +10,7 @@ WPF-owa gra edukacyjna dla dzieci w wieku 6–7 lat. Zawiera uk³adanie s³ów, naukê
 - `src/LetterGame.Infrastructure` — implementacje kontraktów Application: pobieranie treœci i obrazów z Wikipedii/Wikimedia oraz synteza mowy Windows.
 - `tests/LetterGame.Tests` — testy regu³ i sesji bez uruchamiania WPF ani kontaktu z us³ugami zewnêtrznymi.
 
-Lista s³ów jest kuratorowana lokalnie. Obecny adapter Wikipedii uzupe³nia te s³owa o miniatury i linki do Ÿróde³; nie pobiera nieprzefiltrowanych hase³ z kategorii, co pozwala kontrolowaæ s³ownictwo przeznaczone dla dzieci.
+Lista s³ów jest kuratorowana lokalnie. Obecny adapter Wikipedii uzupe³nia te s³owa o miniatury i linki do Ÿróde³; nie pobiera nieprzefiltrowanych hase³ z kategorii, co pozwala kontrolowaæ s³ownictwo przeznaczone dla dzieci. Obrazki s¹ pobierane przez aplikacjê i zapisywane w pamiêci podrêcznej u¿ytkownika, dziêki czemu opublikowana wersja mo¿e u¿ywaæ lokalnej kopii przy kolejnych wyœwietleniach tej samej grafiki.
 
 Zale¿noœci kieruj¹ siê do œrodka:
 

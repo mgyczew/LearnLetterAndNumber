@@ -59,6 +59,36 @@ public sealed class WikimediaImageSourceTests
     }
 
     [Fact]
+    public async Task Uses_the_top_ranked_search_result_instead_of_another_localized_match()
+    {
+        const string responseJson = """
+            {
+              "query": {
+                "pages": {
+                  "2": {
+                    "index": 6,
+                    "title": "File:Owoce Jab³ko cukrowe.jpg",
+                    "imageinfo": [{ "thumburl": "https://example.test/sugar-apple.jpg", "descriptionurl": "https://example.test/sugar-apple" }]
+                  },
+                  "1": {
+                    "index": 1,
+                    "title": "File:Red Apple.jpg",
+                    "imageinfo": [{ "thumburl": "https://example.test/red-apple.jpg", "descriptionurl": "https://example.test/red-apple" }]
+                  }
+                }
+              }
+            }
+            """;
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(responseJson));
+        var imageSource = new WikimediaImageSource(httpClient);
+
+        var image = await imageSource.GetImageAsync("JAB£KO fruit", CancellationToken.None);
+
+        Assert.NotNull(image);
+        Assert.Equal("https://example.test/red-apple.jpg", image.ImageUrl);
+    }
+
+    [Fact]
     public async Task Returns_no_image_when_search_has_no_results()
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler("""{"query":{"pages":{}}}"""));

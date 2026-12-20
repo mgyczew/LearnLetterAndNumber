@@ -27,13 +27,7 @@ public sealed class WikimediaImageSource(HttpClient httpClient) : IWordImageSour
             return null;
         }
 
-        var wordToken = GetTokens(searchTerm).FirstOrDefault();
-        if (wordToken is null)
-        {
-            return null;
-        }
-
-        WordImage? firstRelevantImage = null;
+        var images = new List<(int? SearchIndex, string Title, WordImage Image)>();
         foreach (var page in pages.EnumerateObject())
         {
             if (!page.Value.TryGetProperty("title", out var titleElement)
@@ -55,23 +49,55 @@ public sealed class WikimediaImageSource(HttpClient httpClient) : IWordImageSour
             var sourceUrl = GetStringProperty(image, "descriptionurl");
             if (imageUrl is not null && sourceUrl is not null)
             {
-                var match = new WordImage(imageUrl, sourceUrl);
-                if (GetTokens(titleElement.GetString() ?? string.Empty)
-                    .Contains(wordToken, StringComparer.OrdinalIgnoreCase))
-                {
-                    return match;
-                }
-
-                firstRelevantImage ??= match;
+                images.Add((
+                    GetIntProperty(page.Value, "index"),
+                    titleElement.GetString() ?? string.Empty,
+                    new WordImage(imageUrl, sourceUrl)));
             }
         }
 
-        return firstRelevantImage;
+        if (images.Count == 0)
+        {
+            return null;
+        }
+
+        var bestSearchResult = images
+            .Where(candidate => candidate.SearchIndex.HasValue)
+            .OrderBy(candidate => candidate.SearchIndex)
+            .Select(candidate => candidate.Image)
+            .FirstOrDefault();
+        if (bestSearchResult is not null)
+        {
+            return bestSearchResult;
+        }
+
+        var wordToken = GetTokens(searchTerm).FirstOrDefault();
+        if (wordToken is null)
+        {
+            return null;
+        }
+
+        foreach (var candidate in images)
+        {
+            if (GetTokens(candidate.Title).Contains(wordToken, StringComparer.OrdinalIgnoreCase))
+            {
+                return candidate.Image;
+            }
+        }
+
+        return images[0].Image;
     }
 
     private static string? GetStringProperty(JsonElement element, string propertyName) =>
         element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String
             ? property.GetString()
+            : null;
+
+    private static int? GetIntProperty(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out var property)
+        && property.ValueKind == JsonValueKind.Number
+        && property.TryGetInt32(out var value)
+            ? value
             : null;
 
     private static IEnumerable<string> GetTokens(string value)

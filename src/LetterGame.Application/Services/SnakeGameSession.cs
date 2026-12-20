@@ -8,11 +8,13 @@ public sealed class SnakeGameSession(Random? random = null)
 {
     public const int Columns = 30;
     public const int Rows = 18;
+    public const int MaximumObstacleCount = 20;
 
     private const int MinimumWordLength = 3;
     private const int MaximumWordLength = 6;
     private readonly Random _random = random ?? new Random();
     private readonly List<(int X, int Y)> _body = [];
+    private readonly HashSet<(int X, int Y)> _obstacles = [];
     private IReadOnlyList<string> _targetWords = [];
     private (int X, int Y) _direction = (1, 0);
     private (int X, int Y) _foodPosition;
@@ -20,6 +22,7 @@ public sealed class SnakeGameSession(Random? random = null)
     private int _targetLetterIndex;
     private int _score;
     private bool _isRunning;
+    private bool _wrapAtWalls;
 
     public SnakeGameState State => new(
         _body.ToArray(),
@@ -28,10 +31,15 @@ public sealed class SnakeGameSession(Random? random = null)
         _targetWord,
         _targetLetterIndex,
         _score,
-        _isRunning);
+        _isRunning,
+        _obstacles.ToArray(),
+        _wrapAtWalls);
 
-    public bool Start(IEnumerable<WordEntry> words)
+    public bool Start(IEnumerable<WordEntry> words, bool wrapAtWalls = false, int obstacleCount = 0)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(obstacleCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(obstacleCount, MaximumObstacleCount);
+
         _targetWords = words
             .Select(word => word.Text)
             .Where(word => word.Length is >= MinimumWordLength and <= MaximumWordLength && word.All(char.IsLetter))
@@ -49,6 +57,17 @@ public sealed class SnakeGameSession(Random? random = null)
         _body.Add((centerX, centerY));
         _body.Add((centerX - 1, centerY));
         _body.Add((centerX - 2, centerY));
+        _obstacles.Clear();
+        _wrapAtWalls = wrapAtWalls;
+        while (_obstacles.Count < obstacleCount)
+        {
+            var position = (_random.Next(Columns), _random.Next(Rows));
+            if (!_body.Contains(position))
+            {
+                _obstacles.Add(position);
+            }
+        }
+
         _direction = (1, 0);
         _score = 0;
         InitializeNextWord();
@@ -79,11 +98,17 @@ public sealed class SnakeGameSession(Random? random = null)
 
         var head = _body[0];
         var nextHead = (head.X + _direction.X, head.Y + _direction.Y);
+        if (_wrapAtWalls)
+        {
+            nextHead = ((nextHead.Item1 + Columns) % Columns, (nextHead.Item2 + Rows) % Rows);
+        }
+
         var collectingLetter = nextHead == _foodPosition;
         var bodyToCheck = collectingLetter ? _body : _body.Take(_body.Count - 1);
         if (nextHead.Item1 < 0 || nextHead.Item1 >= Columns
             || nextHead.Item2 < 0 || nextHead.Item2 >= Rows
-            || bodyToCheck.Contains(nextHead))
+            || bodyToCheck.Contains(nextHead)
+            || _obstacles.Contains(nextHead))
         {
             _isRunning = false;
             return SnakeTickResult.GameOver;
@@ -135,6 +160,6 @@ public sealed class SnakeGameSession(Random? random = null)
         {
             _foodPosition = (_random.Next(Columns), _random.Next(Rows));
         }
-        while (_body.Contains(_foodPosition));
+        while (_body.Contains(_foodPosition) || _obstacles.Contains(_foodPosition));
     }
 }

@@ -8,4 +8,6 @@ public sealed record SnakeGameState(
     string TargetWord,
     int TargetLetterIndex,
     int Score,
-    bool IsRunning);
+    bool IsRunning,
+    IReadOnlyList<(int X, int Y)> Obstacles,
+    bool WrapAtWalls);

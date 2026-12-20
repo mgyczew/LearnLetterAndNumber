@@ -460,6 +460,12 @@
                             <StackPanel>
                                 <TextBlock Text="WĘŻYK LITEROWY" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Accent}" />
                                 <TextBlock x:Name="SnakeGoalText" Text="Zbieraj litery, aby ułożyć słowo" Margin="0,5,0,0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Ink}" />
+                                <StackPanel x:Name="SnakeSettingsPanel" Orientation="Horizontal" Margin="0,12,0,0" VerticalAlignment="Center">
+                                    <CheckBox x:Name="SnakeWrapWallsCheckBox" Content="Przechodź przez ściany" Margin="0,0,18,0" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock Text="Przeszkody:" Margin="0,0,8,0" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource Muted}" />
+                                    <Slider x:Name="SnakeObstacleCountSlider" Width="140" Minimum="0" Maximum="20" Value="0" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SnakeObstacleCountSlider_ValueChanged" />
+                                    <TextBlock x:Name="SnakeObstacleCountText" Text="0" Margin="8,0,0,0" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource Ink}" />
+                                </StackPanel>
                             </StackPanel>
                             <Button Grid.Column="1" Content="Wróć do gier" Click="BackToGameMenu_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" />
                         </Grid>

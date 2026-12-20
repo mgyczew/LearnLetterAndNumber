@@ -43,12 +43,49 @@ public sealed class WikipediaWordCatalogSourceTests
         Assert.Null(words[1].SourceUrl);
     }
 
+    [Fact]
+    public async Task Uses_wikipedia_title_casing_for_uppercase_curated_words()
+    {
+        const string responseJson = """
+            {
+              "query": {
+                "pages": {
+                  "365008": {
+                    "title": "Jab³ko",
+                    "canonicalurl": "https://pl.wikipedia.org/wiki/Jab%C5%82ko",
+                    "thumbnail": { "source": "https://images.example.test/red-apple.jpg" }
+                  }
+                }
+              }
+            }
+            """;
+        var handler = new StubHttpMessageHandler(responseJson);
+        using var httpClient = new HttpClient(handler);
+        var source = new WikipediaWordCatalogSource(httpClient);
+        var category = new WordCategory(
+            "Owoce",
+            "Kategoria:Owoce",
+            "??",
+            "fruit",
+            [new WordEntry("JAB£KO", "Owoc", "??")]);
+
+        var words = await source.GetWordsAsync(category, CancellationToken.None);
+
+        Assert.Equal("https://images.example.test/red-apple.jpg", words[0].ImageUrl);
+        Assert.Contains("titles=Jab³ko", Uri.UnescapeDataString(handler.RequestUri!.Query));
+    }
+
     private sealed class StubHttpMessageHandler(string responseJson) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        public Uri? RequestUri { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestUri = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(responseJson)
             });
+        }
     }
 }

@@ -15,6 +15,7 @@ public sealed class WikipediaWordCatalogSource(HttpClient httpClient) : IWordCat
             .Where(word => word.ImageUrl is null)
             .Select(word => word.Text)
             .Where(title => title.Length is >= 3 and <= 12 && title.All(char.IsLetter))
+            .Select(ToWikipediaTitle)
             .Distinct(StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
 
@@ -75,5 +76,11 @@ public sealed class WikipediaWordCatalogSource(HttpClient httpClient) : IWordCat
         }
 
         return images;
+    }
+
+    private static string ToWikipediaTitle(string title)
+    {
+        var normalized = title.ToLowerInvariant();
+        return char.ToUpperInvariant(normalized[0]) + normalized[1..];
     }
 }

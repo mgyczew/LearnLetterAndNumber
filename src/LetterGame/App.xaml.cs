@@ -19,6 +19,7 @@ namespace LetterGame
             var catalog = new WordCatalogService(
                 new WikipediaWordCatalogSource(httpClient),
                 new WikimediaImageSource(httpClient));
+            var imageDownloader = new CachedImageDownloader(httpClient);
 
             var mathLearning = new MathLearningService(new MathQuestionGenerator());
             var wordPuzzle = new WordPuzzleSession();
@@ -33,6 +34,7 @@ namespace LetterGame
             var speechReader = new WindowsSpeechReader();
             var window = new MainWindow(
                 catalog,
+                imageDownloader,
                 speechReader,
                 mathLearning,
                 wordPuzzle,
